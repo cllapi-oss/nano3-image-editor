@@ -12,7 +12,8 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .nx-key { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 10px; background: #1b1c1f; border: 1px solid #2c2e33; }
 .nx-key.ok { border-color: #2f7d4f; }
 .nx-key.bad, .nx-key.net { border-color: #8a3b3b; }
-.nx-key input[type=password] { width: 230px; background: none; border: 0; outline: none; color: inherit; font: inherit; }
+.nx-key input.nx-secret { width: 230px; background: none; border: 0; outline: none; color: inherit; font: inherit; }
+.nx-key input.nx-secret:not(:placeholder-shown) { -webkit-text-security: disc; text-security: disc; }
 .nx-key label { display: flex; align-items: center; gap: 4px; color: #9a9ca1; font-size: 12px; white-space: nowrap; }
 .nx-ok { color: #6fd39a; font-size: 12px; white-space: nowrap; }
 .nx-bad { color: #ff8b8b; font-size: 12px; white-space: nowrap; }

@@ -103,8 +103,16 @@ function KeyBox() {
       <KeyRound size={15} />
       <input
         id="nx-key"
-        type="password"
+        name="nano3-api-key"
+        type="text"
+        className="nx-secret"
         autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-bwignore="true"
+        data-form-type="other"
         spellCheck={false}
         placeholder={t.keyPh}
         value={v}
