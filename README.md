@@ -4,7 +4,7 @@
 
 Click any object in a picture, describe the change in one sentence, get a new version. Runs entirely in your browser and is powered by **Nano Banana 3** through the [cllapi](https://cllapi.com) API.
 
-<!-- DEMO: docs/demo.gif (20–30 s) -->
+<p align="center"><img src="docs/demo.webp" alt="Click an object, write one sentence, get a new version" width="800"></p>
 
 **[Try it online](https://cllapi-oss.github.io/nano3-image-editor/)** · **[No key? Sign up at cllapi →](https://cllapi.com/register?aff=AYE6VPLLWKQ4)** · [Pricing](https://cllapi.com/plaza/pricing.html)
 
@@ -14,12 +14,12 @@ Click any object in a picture, describe the change in one sentence, get a new ve
 |---|---|
 | **Finds objects and text for you** | Hover to see boxes and names; or drag your own box |
 | **Edit an object** | Click it, write what to change (optionally add a reference picture) |
-| **Recolor** | Pick a colour for the selected object <!-- docs/color.gif --> |
-| **Change text** | Click a block of text, type the new words <!-- docs/text.gif --> |
-| **Remove** | The object disappears, the background is filled in <!-- docs/remove.gif --> |
+| **Recolor** | Pick a colour for the selected object<br><img src="docs/color.webp" alt="Recolor" width="280"> |
+| **Change text** | Click a block of text, type the new words<br><img src="docs/text.webp" alt="Change text" width="280"> |
+| **Remove** | The object disappears, the background is filled in<br><img src="docs/remove.webp" alt="Remove" width="280"> |
 | **Move / resize / rotate** | Drag the box, pull a corner, spin the handle |
 | **Remove background / cut out** | Transparent PNG of the whole subject or one object |
-| **Extend to a ratio** | Pick a ratio in settings, the picture grows to fit <!-- docs/expand.gif --> |
+| **Extend to a ratio** | Pick a ratio in settings, the picture grows to fit<br><img src="docs/expand.webp" alt="Extend" width="280"> |
 | **Crop, colour adjust** | Done locally, free |
 | **Versions** | Every result is a version you can go back to; download any of them |
 
@@ -75,6 +75,8 @@ MIT
 
 点一下图里的东西，写一句话怎么改，就出一个新版本。整个编辑器在你自己的浏览器里运行，通过 [cllapi](https://cllapi.com) 接口调用 **Nano Banana 3**。
 
+<p align="center"><img src="docs/demo.webp" alt="点物体、写一句、出新版本" width="800"></p>
+
 **[在线试用](https://cllapi-oss.github.io/nano3-image-editor/)** · **[没有密钥？去 cllapi 注册 →](https://cllapi.com/register?aff=AYE6VPLLWKQ4)** · [价格](https://cllapi.com/plaza/pricing.html)
 
 ## 能做什么
@@ -83,12 +85,12 @@ MIT
 |---|---|
 | **自动认出物体和文字** | 鼠标移上去就有框和名字；也可以自己拖框 |
 | **改东西** | 点一下，写要怎么改（可以带一张参考图） |
-| **换颜色** | 给选中的东西挑一个颜色 <!-- docs/color.gif --> |
-| **改字** | 点一块文字，写新的字 <!-- docs/text.gif --> |
-| **移除** | 东西去掉，背景自然补上 <!-- docs/remove.gif --> |
+| **换颜色** | 给选中的东西挑一个颜色<br><img src="docs/color.webp" alt="换颜色" width="280"> |
+| **改字** | 点一块文字，写新的字<br><img src="docs/text.webp" alt="改字" width="280"> |
+| **移除** | 东西去掉，背景自然补上<br><img src="docs/remove.webp" alt="移除" width="280"> |
 | **移动 / 缩放 / 旋转** | 拖框、拉四角、转顶上的圆点 |
 | **移除背景 / 提取** | 整个主体或某一个东西，出透明背景 PNG |
-| **按比例扩图** | 在设置里选比例，画面往外补 <!-- docs/expand.gif --> |
+| **按比例扩图** | 在设置里选比例，画面往外补<br><img src="docs/expand.webp" alt="扩图" width="280"> |
 | **裁剪、调色** | 在本机算，不花钱 |
 | **历史版本** | 每次生成都是一个版本，可以来回切、随时下载 |
 
