@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, CheckCheck, Crop as CropIcon, Download, Eraser, Focus, ImagePlus, Loader2, MousePointer2, Palette, Settings2, SquareDashed, Trash2, X, ArrowUp, Type, Ban, ScanLine, Layers, ScanSearch, Move, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Check, CheckCheck, ChevronDown, Crop as CropIcon, Download, Eraser, Focus, ImagePlus, Loader2, MousePointer2, Palette, Settings2, SquareDashed, Trash2, X, ArrowUp, Type, Ban, ScanLine, Layers, ScanSearch, Move, SlidersHorizontal } from 'lucide-react'
 import { useBoard, select } from '../doc/store'
 import type { BoardNode } from '../doc/types'
 import { useNodeSrc, downloadNodes } from '../doc/media'
@@ -955,10 +955,8 @@ function Bottom() {
           </button>
           {m && E.sizesOf(m).length > 1 && (
             <div className="es-pills" role="group" aria-label="清晰度">
-              {E.sizesOf(m)
-                .filter((x) => x !== '1K' || E.sizesOf(m).length <= 2)
-                .map((x) => (
-                  <button key={x} className={x === size ? 'on' : ''} aria-pressed={x === size} title={`${x} · ${E.priceNow(m, x).text}`} onClick={() => E.setSize(x)}>
+              {E.sizesOf(m).map((x) => (
+                  <button key={x} className={x === size ? 'on' : ''} aria-pressed={x === size} title={`${x} · ${E.priceNow(m, x).text}`} onClick={() => (x === size && window.matchMedia?.('(max-width: 560px)').matches ? setSetOpen((v) => !v) : E.setSize(x))}>
                     {x}
                   </button>
                 ))}
@@ -972,14 +970,17 @@ function Bottom() {
               </button>
             </span>
           )}
-          {inpaint && (
-            <span className="es-rpill es-ipill" title={INPAINT_TEXT.zh.tip}>
-              {INPAINT_TEXT.zh.name}
-              <button aria-label={`关掉${INPAINT_TEXT.zh.name}`} title={`关掉${INPAINT_TEXT.zh.name}`} onClick={() => E.setInpaint(false)}>
-                <X size={11} />
-              </button>
-            </span>
-          )}
+          <button
+            className={'es-itog' + (inpaint ? ' on' : '')}
+            role="switch"
+            aria-checked={inpaint}
+            aria-label={INPAINT_TEXT.zh.name}
+            title={`${INPAINT_TEXT.zh.tip}（点一下${inpaint ? '关闭' : '打开'}）`}
+            onClick={() => E.setInpaint(!inpaint)}
+          >
+            <SquareDashed size={13} />
+            <span>{INPAINT_TEXT.zh.name}</span>
+          </button>
           {gen ? (
             <button className="es-apply busy" onClick={() => void E.cancelGen()} title="取消这次生成（已经开始的那次照常计费）">
               <Loader2 size={14} className="spin" />
@@ -999,6 +1000,107 @@ function Bottom() {
   )
 }
 
+export function EsSelect({ label, value, options, onChange }: { label: string; value: string; options: { value: string; text: string }[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [up, setUp] = useState(false)
+  const [act, setAct] = useState(0)
+  const wrap = useRef<HTMLDivElement | null>(null)
+  const btn = useRef<HTMLButtonElement | null>(null)
+  const id = 'es-dd' + useId().replace(/:/g, '')
+  const actRef = useRef(0)
+  actRef.current = act
+  const cur = Math.max(0, options.findIndex((o) => o.value === value))
+  const show = () => {
+    const r = btn.current?.getBoundingClientRect()
+    const need = Math.min(options.length * 34 + 10, 260)
+    if (r) setUp(window.innerHeight - r.bottom < need + 8 && r.top > window.innerHeight - r.bottom)
+    setAct(cur)
+    setOpen(true)
+    btn.current?.focus()
+  }
+  const pick = (i: number) => {
+    const o = options[i]
+    if (o) onChange(o.value)
+    setOpen(false)
+    btn.current?.focus()
+  }
+  useEffect(() => {
+    if (!open) return
+    const h = (e: PointerEvent) => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', h, true)
+    return () => document.removeEventListener('pointerdown', h, true)
+  }, [open])
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-${act}`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, act, id])
+  useEffect(() => {
+    if (!open) return
+    const h = (e: KeyboardEvent) => {
+      const n = options.length
+      if (e.key === 'ArrowDown') setAct((a) => Math.min(n - 1, a + 1))
+      else if (e.key === 'ArrowUp') setAct((a) => Math.max(0, a - 1))
+      else if (e.key === 'Home') setAct(0)
+      else if (e.key === 'End') setAct(n - 1)
+      else if (e.key === 'Enter' || e.key === ' ') pick(actRef.current)
+      else if (e.key === 'Escape') {
+        setOpen(false)
+        btn.current?.focus()
+      } else if (e.key === 'Tab') return setOpen(false)
+      else return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', h, true)
+    return () => window.removeEventListener('keydown', h, true)
+  })
+  const key = (e: React.KeyboardEvent) => {
+    if (!open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+      e.preventDefault()
+      show()
+    }
+  }
+  return (
+    <div className="es-dd" ref={wrap}>
+      <button
+        ref={btn}
+        type="button"
+        className={'es-ddbtn' + (open ? ' open' : '')}
+        role="combobox"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-activedescendant={open ? `${id}-${act}` : undefined}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={key}
+      >
+        <span>{options[cur]?.text}</span>
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <ul className={'es-ddlist' + (up ? ' up' : '')} role="listbox" id={id} aria-label={label}>
+          {options.map((o, i) => (
+            <li
+              key={o.value}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === cur}
+              className={(i === cur ? 'on' : '') + (i === act ? ' act' : '')}
+              onPointerEnter={() => setAct(i)}
+              onClick={() => pick(i)}
+            >
+              <span>{o.text}</span>
+              {i === cur && <Check size={14} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function Settings({ close }: { close: () => void }) {
   useEdit((s) => s.model + s.size + s.ratio)
   const inpaint = useEdit((s) => s.inpaint)
@@ -1010,7 +1112,7 @@ function Settings({ close }: { close: () => void }) {
   const box = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const h = (e: PointerEvent) => {
-      if (box.current && !box.current.contains(e.target as Node) && !(e.target as Element)?.closest?.('.es-set')) close()
+      if (box.current && !box.current.contains(e.target as Node) && !(e.target as Element)?.closest?.('.es-set, .es-brow .es-pills button.on')) close()
     }
     document.addEventListener('pointerdown', h, true)
     return () => document.removeEventListener('pointerdown', h, true)
@@ -1037,14 +1139,7 @@ function Settings({ close }: { close: () => void }) {
       {ratios.length > 0 && (
         <>
           <div className="es-sl">比例</div>
-          <select className="es-ratio" aria-label="比例" value={ratio} onChange={(e) => E.setRatio(e.target.value)}>
-            <option value="">原始</option>
-            {ratios.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
+          <EsSelect label="比例" value={ratio} options={[{ value: '', text: '原始' }, ...ratios.map((r) => ({ value: r, text: r }))]} onChange={(v) => E.setRatio(v)} />
         </>
       )}
       <label className="es-inpaint">
