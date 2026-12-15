@@ -18,7 +18,7 @@ Click any object in a picture, describe the change in one sentence, get a new ve
 | **Change text** | Click a block of text, type the new words<br><img src="docs/text.webp" alt="Change text" width="280"> |
 | **Remove** | The object disappears, the background is filled in<br><img src="docs/remove.webp" alt="Remove" width="280"> |
 | **Move / resize / rotate** | Drag the box, pull a corner, spin the handle |
-| **Inpaint** | Turn it on in settings: only the boxed area is redrawn and pasted back (aligned, colour-matched, feathered); everything outside stays pixel-identical. If the seam doesn't match, it falls back to a normal full redraw |
+| **Inpaint** | Turn it on in settings: only the boxed area is redrawn and pasted back (aligned, colour-matched, feathered); everything outside stays pixel-identical. If the seam doesn't match, it falls back to a normal full redraw<br><img src="docs/inpaint.webp" alt="Inpaint" width="280"> |
 | **Remove background / cut out** | Transparent PNG of the whole subject or one object |
 | **Split into layers** | One background plus one transparent PNG per element, in place; download each layer or all as a zip. Billed per layer, usually 3–8 layers |
 | **Extend to a ratio** | Pick a ratio in settings, the picture grows to fit<br><img src="docs/expand.webp" alt="Extend" width="280"> |
@@ -91,7 +91,7 @@ MIT
 | **改字** | 点一块文字，写新的字<br><img src="docs/text.webp" alt="改字" width="280"> |
 | **移除** | 东西去掉，背景自然补上<br><img src="docs/remove.webp" alt="移除" width="280"> |
 | **移动 / 缩放 / 旋转** | 拖框、拉四角、转顶上的圆点 |
-| **局部重绘** | 在设置里打开：只重画框里的部分，再自动对齐、校色、柔化边缘贴回原图，框外一个像素都不变；接不上时自动改成整张重绘 |
+| **局部重绘** | 在设置里打开：只重画框里的部分，再自动对齐、校色、柔化边缘贴回原图，框外一个像素都不变；接不上时自动改成整张重绘<br><img src="docs/inpaint.webp" alt="局部重绘" width="280"> |
 | **移除背景 / 提取** | 整个主体或某一个东西，出透明背景 PNG |
 | **拆图层** | 拆成一张背景 + 每个元素一张透明 PNG，位置和原图一致；可以一层层下载，或全部打包成 zip。按层收费，一般 3～8 层 |
 | **按比例扩图** | 在设置里选比例，画面往外补<br><img src="docs/expand.webp" alt="扩图" width="280"> |
