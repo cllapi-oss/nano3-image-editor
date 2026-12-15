@@ -18,7 +18,9 @@ Click any object in a picture, describe the change in one sentence, get a new ve
 | **Change text** | Click a block of text, type the new words<br><img src="docs/text.webp" alt="Change text" width="280"> |
 | **Remove** | The object disappears, the background is filled in<br><img src="docs/remove.webp" alt="Remove" width="280"> |
 | **Move / resize / rotate** | Drag the box, pull a corner, spin the handle |
+| **Inpaint** | Turn it on in settings: only the boxed area is redrawn and pasted back (aligned, colour-matched, feathered); everything outside stays pixel-identical. If the seam doesn't match, it falls back to a normal full redraw |
 | **Remove background / cut out** | Transparent PNG of the whole subject or one object |
+| **Split into layers** | One background plus one transparent PNG per element, in place; download each layer or all as a zip. Billed per layer, usually 3–8 layers |
 | **Extend to a ratio** | Pick a ratio in settings, the picture grows to fit<br><img src="docs/expand.webp" alt="Extend" width="280"> |
 | **Crop, colour adjust** | Done locally, free |
 | **Versions** | Every result is a version you can go back to; download any of them |
@@ -58,7 +60,7 @@ API address, models, prices and links are all in `src/shell/config.ts`.
 
 ## Cost
 
-Billed at normal cllapi prices, per generation: `Nano-Banana-3` ¥0.15 (1K / 2K), ¥0.18 (4K); `Nano-Banana-3-官转` (official line) ¥0.20 / ¥0.25 / ¥0.35. Finding objects uses a small vision model, usually well under ¥0.01 per picture. See the [pricing page](https://cllapi.com/plaza/pricing.html) for current prices.
+Billed at normal cllapi prices, per generation: `Nano-Banana-3` ¥0.15 (1K / 2K), ¥0.18 (4K); `Nano-Banana-3-官转` (official line) ¥0.20 / ¥0.25 / ¥0.35. Split into layers is billed **per returned layer** (the background counts as one; usually 3–8 layers, and the number is only known after the split): `Nano-Banana-3-Layers` ¥0.10 per layer (1K / 2K), ¥0.15 (4K); if it fails you can retry on `Nano-Banana-3-Layers-官转` (official line) at ¥0.20 / ¥0.25 / ¥0.35 per layer. Finding objects uses a small vision model, usually well under ¥0.01 per picture. See the [pricing page](https://cllapi.com/plaza/pricing.html) for current prices.
 
 ## Notes
 
@@ -89,7 +91,9 @@ MIT
 | **改字** | 点一块文字，写新的字<br><img src="docs/text.webp" alt="改字" width="280"> |
 | **移除** | 东西去掉，背景自然补上<br><img src="docs/remove.webp" alt="移除" width="280"> |
 | **移动 / 缩放 / 旋转** | 拖框、拉四角、转顶上的圆点 |
+| **局部重绘** | 在设置里打开：只重画框里的部分，再自动对齐、校色、柔化边缘贴回原图，框外一个像素都不变；接不上时自动改成整张重绘 |
 | **移除背景 / 提取** | 整个主体或某一个东西，出透明背景 PNG |
+| **拆图层** | 拆成一张背景 + 每个元素一张透明 PNG，位置和原图一致；可以一层层下载，或全部打包成 zip。按层收费，一般 3～8 层 |
 | **按比例扩图** | 在设置里选比例，画面往外补<br><img src="docs/expand.webp" alt="扩图" width="280"> |
 | **裁剪、调色** | 在本机算，不花钱 |
 | **历史版本** | 每次生成都是一个版本，可以来回切、随时下载 |
@@ -129,7 +133,7 @@ NANO3_API=http://127.0.0.1:8791 npm run dev    # 第二个终端（PowerShell：
 
 ## 费用
 
-按 cllapi 正常价格、每次生成计费：`Nano-Banana-3` 1K / 2K ¥0.15、4K ¥0.18；`Nano-Banana-3-官转`（官方转发）¥0.20 / ¥0.25 / ¥0.35。认物体用一个小的看图模型，一张图通常不到 1 分钱。以 [价格页](https://cllapi.com/plaza/pricing.html) 为准。
+按 cllapi 正常价格、每次生成计费：`Nano-Banana-3` 1K / 2K ¥0.15、4K ¥0.18；`Nano-Banana-3-官转`（官方转发）¥0.20 / ¥0.25 / ¥0.35。拆图层**按拆出的层数收费**（背景也算一层，一般 3～8 层，拆之前不知道几层）：`Nano-Banana-3-Layers` 每层 1K / 2K ¥0.10、4K ¥0.15；没拆成可以换 `Nano-Banana-3-Layers-官转`（官方转发）重试，每层 ¥0.20 / ¥0.25 / ¥0.35。认物体用一个小的看图模型，一张图通常不到 1 分钱。以 [价格页](https://cllapi.com/plaza/pricing.html) 为准。
 
 ## 说明
 

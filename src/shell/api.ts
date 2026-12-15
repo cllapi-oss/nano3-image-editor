@@ -5,7 +5,14 @@ import type { GenSnapshot } from '../doc/types'
 import { IMAGE_TIMEOUT_MS, REF_LIMIT, apiBase } from './config'
 import { useKey } from './key'
 
-export type GenOut = { ok: true; blob: Blob; taskId?: string } | { ok: false; error: ErrPair; status: number }
+/** One layer of a split: the file, or (if it could not be fetched) its link; name / index as the API returns them. */
+export interface LayerOut {
+  blob?: Blob
+  url?: string
+  name?: string
+  layer?: number
+}
+export type GenOut = { ok: true; blob: Blob; taskId?: string; layers?: LayerOut[] } | { ok: false; error: ErrPair; status: number }
 
 function toDataUrl(b: Blob): Promise<string> {
   return new Promise((res, rej) => {
@@ -97,7 +104,8 @@ export async function generate(snap: GenSnapshot, signal?: AbortSignal): Promise
   signal?.addEventListener('abort', stop)
   try {
     const blobs = await Promise.all(snap.refAssets.map((a) => host.loadImage(a)))
-    const refs = await prepareRefs(blobs)
+    const refs = await prepareRefs(snap.layers ? blobs.slice(0, 1) : blobs)
+    if (snap.layers) return await splitLayers(snap, refs, key, ctl.signal)
     const body: Record<string, unknown> = {
       model: snap.model,
       prompt: snap.prompt.trim(),
@@ -134,6 +142,44 @@ export async function generate(snap: GenSnapshot, signal?: AbortSignal): Promise
     clearTimeout(timer)
     signal?.removeEventListener('abort', stop)
   }
+}
+
+/** Split into layers: one picture in, a background plus one transparent PNG per element out (links). No ratio / count. */
+async function splitLayers(snap: GenSnapshot, refs: Blob[], key: string, signal: AbortSignal): Promise<GenOut> {
+  const body: Record<string, unknown> = { model: snap.model, prompt: snap.prompt.trim(), image_size: snap.size || '1K', response_format: 'url' }
+  if (refs.length) body.image = [await toDataUrl(refs[0])]
+  const x = await post(body, key, signal)
+  const j = (x.j || {}) as { data?: { b64_json?: string; url?: string; name?: unknown; layer?: unknown }[]; task_id?: string; error?: unknown }
+  const data = Array.isArray(j.data) ? j.data.filter((d) => d && (d.b64_json || d.url)) : []
+  if (x.st !== 200 || j.error || !data.length) return { ok: false, error: errOf(x.st === 200 ? 500 : x.st, x.j), status: x.st }
+  const layers: LayerOut[] = []
+  for (const d of data) {
+    const blob = d.b64_json ? b64Blob(d.b64_json) : await fetchLink(d.url!, signal)
+    layers.push({ blob, url: d.url, name: typeof d.name === 'string' ? d.name : undefined, layer: typeof d.layer === 'number' ? d.layer : undefined })
+  }
+  // The picture shown in the list: the background, or the first layer that did come back (the split is already paid for).
+  const first = layers.find((l) => l.blob)
+  if (!first) return { ok: false, error: ['图层没取回来', '任务号 ' + (j.task_id || '') + '，可以在 cllapi 控制台「日志」里下载'], status: 200 }
+  return { ok: true, blob: first.blob!, taskId: j.task_id, layers }
+}
+/** Fetches a returned link. On a cllapi.com page, /img/ links are tried on the page's own site first. */
+async function fetchLink(u: string, signal: AbortSignal): Promise<Blob | undefined> {
+  const tries = [u]
+  try {
+    const x = new URL(u)
+    if (/(^|\.)cllapi\.com$/.test(location.hostname) && /(^|\.)cllapi\.com$/.test(x.hostname) && x.origin !== location.origin && /^\/img\//.test(x.pathname)) tries.unshift(x.pathname + x.search)
+  } catch {
+    /* keep the link as is */
+  }
+  for (const t of tries) {
+    const r = await fetch(t, { signal }).catch(() => null)
+    if (r && r.ok && /^image\//.test(r.headers.get('content-type') || 'image/')) {
+      const b = await r.blob()
+      if (b.size) return b
+    }
+    if (signal.aborted) break
+  }
+  return undefined
 }
 
 /** Checks the key without spending anything. */

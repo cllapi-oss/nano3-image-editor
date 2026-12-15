@@ -2,10 +2,13 @@
 import { host } from '../host'
 import { newId } from '../host/runtime'
 import { imageTotal, type ImageModel } from '../lib/rules'
-import type { BoardNode, GenSnapshot } from './types'
+import type { BoardNode, GenSnapshot, LayerFile } from './types'
 import { useBoard } from './store'
 import * as core from './core'
-import { generate } from '../shell/api'
+import { generate, type LayerOut } from '../shell/api'
+import { toast } from '../app/toast'
+import { pasteBack } from '../edit/inpaintRun'
+import { INPAINT_TEXT } from '../edit/inpaint'
 
 const running = new Map<string, AbortController>()
 
@@ -16,15 +19,42 @@ export async function submitImages(o: { snap: GenSnapshot; count: number; model:
   const ac = new AbortController()
   running.set(pid, ac)
   void (async () => {
-    const r = await generate(o.snap, ac.signal)
-    running.delete(pid)
-    if (!useBoard.getState().pending.some((p) => p.id === pid)) return
-    if (!r.ok) {
-      useBoard.setState((s) => ({ pending: s.pending.map((p) => (p.id === pid ? { ...p, status: 'failed', error: r.error } : p)), lastFail: { snap: o.snap, title: r.error[0], t: Date.now() } }))
-      return
+    let snap = o.snap
+    let blob: Blob
+    let layers: LayerOut[] | undefined
+    for (;;) {
+      const r = await generate(snap, ac.signal)
+      if (!useBoard.getState().pending.some((p) => p.id === pid)) return void running.delete(pid)
+      if (!r.ok) {
+        running.delete(pid)
+        useBoard.setState((s) => ({ pending: s.pending.map((p) => (p.id === pid ? { ...p, status: 'failed', error: r.error } : p)), lastFail: { snap, title: r.error[0], t: Date.now() } }))
+        return
+      }
+      blob = r.blob
+      layers = snap.layers ? r.layers : undefined
+      const ip = snap.inpaint
+      if (!ip) break
+      const pb = await pasteBack(ip, r.blob)
+      if (!useBoard.getState().pending.some((p) => p.id === pid)) return void running.delete(pid)
+      if (pb.ok) {
+        blob = pb.blob
+        break
+      }
+      toast(INPAINT_TEXT.zh.fallback)
+      snap = { ...snap, prompt: ip.full.prompt, ratio: ip.full.ratio, size: ip.full.size || snap.size, refAssets: ip.full.refAssets, refNodes: ip.full.refNodes, inpaint: undefined }
+      useBoard.setState((s) => ({ pending: s.pending.map((p) => (p.id === pid ? { ...p, snap } : p)) }))
     }
+    running.delete(pid)
     try {
-      const a = await host.saveImage(r.blob)
+      const a = await host.saveImage(blob)
+      let lay: LayerFile[] | undefined
+      if (layers && layers.length) {
+        lay = []
+        for (const l of layers) {
+          const s = l.blob === blob ? a : l.blob ? await host.saveImage(l.blob).catch(() => null) : null
+          lay.push(s ? { asset: s.id, name: l.name } : { url: l.url, name: l.name }) // not saved: keep the link (kept 1 day) as a fallback
+        }
+      }
       const s = useBoard.getState()
       const from = s.nodes.find((n) => n.id === o.anchor)
       const node: BoardNode = {
@@ -42,9 +72,10 @@ export async function submitImages(o: { snap: GenSnapshot; count: number; model:
         origin: 'gen',
         createdAt: Date.now(),
         pid,
-        snap: o.snap,
-        price,
+        snap,
+        price: lay ? price * lay.length : price, // split into layers: billed per returned layer
         sources: o.sources,
+        ...(lay ? { lay, title: '拆图层' } : {}),
       }
       useBoard.setState((st) => ({ nodes: [...st.nodes, node], pending: st.pending.filter((p) => p.id !== pid), lastFail: null }))
     } catch {

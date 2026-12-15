@@ -313,3 +313,9 @@
 .lv-seg button.on { background: rgba(255,255,255,.9) !important; color: #000 !important; }
 @media (prefers-reduced-motion: reduce) { .lv-stack, .lv-plane { transition: none !important; } }
 :root[data-motion='off'] .lv-stack, :root[data-motion='off'] .lv-plane { transition: none !important; }
+
+.es-inpaint { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 8px; cursor: pointer; }
+.es-inpaint input { margin-top: 2px; width: 15px; height: 15px; accent-color: #fff; flex: none; }
+.es-inpaint span { display: flex; flex-direction: column; gap: 2px; }
+.es-inpaint b { font-size: 13px; font-weight: 600; }
+.es-inpaint small { font-size: 11.5px; opacity: .6; line-height: 1.45; }

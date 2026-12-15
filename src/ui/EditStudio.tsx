@@ -13,6 +13,7 @@ import { sampleHalves } from '../edit/draw'
 import { ADJ0, ADJ_KEYS, adjustPixels, cropMode, dragCrop, type Adjust, type CropGrip } from '../edit/adjust'
 import { expandOut } from '../doc/imgtool'
 import { EDITOR_NAME } from '../edit/name'
+import { INPAINT_TEXT } from '../edit/inpaint'
 import { ColorPicker } from './ColorPicker'
 import { LayersEntry, LayersView, openLayers } from './LayersView'
 import '../edit/studio.css'
@@ -822,9 +823,9 @@ function ExtractBox({ region }: { region: Region }) {
     <div className="es-ext">
       {can && opt('bg', <Eraser size={15} />, '移除背景', `只留"${region.label}"，去掉背景，存成新版本`, `存成新版本 · ${pBg}`)}
       {can && opt('cut', <ScanLine size={15} />, '提取', `把"${region.label}"单独存成一张新图`, `另存新图 · ${pCut}`)}
-      {lm && opt('layers', <Layers size={15} />, '拆图层', '把整张图拆成底图和每个元素各一层，放到图库里（按拆出的层数收费，一般 3～8 层）', `整张图 · ${pLy}`)}
+      {lm && opt('layers', <Layers size={15} />, '拆图层', '把整张图拆成底图和每个元素各一层，放到图库里（按拆出的层数收费，一般 3～8 层）', `一般 3～8 层 · ${pLy}`)}
       <button className="es-done wide" disabled={busy || !pick} onClick={() => void go()}>
-        {busy ? '开始提取…' : pick ? `完成 · ${price}` : '完成'}
+        {busy ? '开始提取…' : pick ? `完成 · ${price}${pick === 'layers' ? '（按层收费，一般 3～8 层）' : ''}` : '完成'}
       </button>
     </div>
   )
@@ -887,6 +888,7 @@ function Bottom() {
   const gen = useEdit((s) => s.gen)
   const err = useEdit((s) => s.genErr)
   useEdit((s) => s.model + s.size + s.cur + s.ratio)
+  const inpaint = useEdit((s) => s.inpaint)
   const [setOpen, setSetOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const m = E.curModel()
@@ -947,7 +949,7 @@ function Bottom() {
         />
         <div className="es-brow">
           <span className="es-tipline">{m ? '' : '现在没有可以改图的模型'}</span>
-          <button className="es-set" title="模型、清晰度和比例" onClick={() => setSetOpen(!setOpen)}>
+          <button className="es-set" title="模型、清晰度、比例和局部重绘" onClick={() => setSetOpen(!setOpen)}>
             <Settings2 size={14} />
             <span>{m ? m.name : '设置'}</span>
           </button>
@@ -966,6 +968,14 @@ function Bottom() {
             <span className="es-rpill" title={`这次扩展到 ${ratio}（在设置里改回「原始」就跟原图）`}>
               {ratio}
               <button aria-label="比例改回原始" title="改回原始比例" onClick={() => E.setRatio('')}>
+                <X size={11} />
+              </button>
+            </span>
+          )}
+          {inpaint && (
+            <span className="es-rpill es-ipill" title={INPAINT_TEXT.zh.tip}>
+              {INPAINT_TEXT.zh.name}
+              <button aria-label={`关掉${INPAINT_TEXT.zh.name}`} title={`关掉${INPAINT_TEXT.zh.name}`} onClick={() => E.setInpaint(false)}>
                 <X size={11} />
               </button>
             </span>
@@ -991,6 +1001,7 @@ function Bottom() {
 
 function Settings({ close }: { close: () => void }) {
   useEdit((s) => s.model + s.size + s.ratio)
+  const inpaint = useEdit((s) => s.inpaint)
   const list = E.editModels()
   const m = E.curModel()
   const size = E.curSize(m)
@@ -1036,6 +1047,13 @@ function Settings({ close }: { close: () => void }) {
           </select>
         </>
       )}
+      <label className="es-inpaint">
+        <input type="checkbox" role="switch" aria-label={INPAINT_TEXT.zh.name} checked={inpaint} onChange={(e) => E.setInpaint(e.target.checked)} />
+        <span>
+          <b>{INPAINT_TEXT.zh.name}</b>
+          <small>{INPAINT_TEXT.zh.tip}</small>
+        </span>
+      </label>
       <div className="es-snote">{ratio ? `扩展到 ${ratio}：原画面不裁掉，四周自动补全` : '比例跟原图'}；每次「应用」出 1 张新图，本次扣 {E.priceNow(m, size).text}</div>
     </div>
   )

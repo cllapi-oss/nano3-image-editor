@@ -8,8 +8,11 @@ vi.mock('../src/host', () => ({
   },
 }))
 
-import { MODELS, catalog } from '../src/shell/config'
-import { autoOK, bgNow, ratiosOf, imageTotal } from '../src/lib/rules'
+import { LAYERS_BACKUP, LAYERS_MODEL, MODELS, catalog } from '../src/shell/config'
+import { autoOK, bgNow, ratiosOf, imageTotal, priceText } from '../src/lib/rules'
+import { crc32, makeZip } from '../src/shell/zip'
+import { submitImages } from '../src/doc/runner'
+import { useBoard } from '../src/doc/store'
 import { errOf, generate } from '../src/shell/api'
 import { setKey } from '../src/shell/key'
 import { runDetect } from '../src/edit/detectRun'
@@ -19,8 +22,19 @@ import { buildPrompt, parseObjectsStrict } from '../src/edit/logic'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('models', () => {
-  it('only the two Nano Banana 3 models', () => {
-    expect(catalog().image.map((m) => m.name)).toEqual(['Nano-Banana-3', 'Nano-Banana-3-官转'])
+  it('the two Nano Banana 3 models, plus the two split-into-layers lines', () => {
+    expect(catalog().image.map((m) => m.name)).toEqual(['Nano-Banana-3', 'Nano-Banana-3-官转', 'Nano-Banana-3-Layers', 'Nano-Banana-3-Layers-官转'])
+    expect(catalog().image.filter((m) => m.layers && m.lflat)).toHaveLength(2)
+    expect(LAYERS_MODEL).toBe('Nano-Banana-3-Layers')
+    expect(LAYERS_BACKUP).toBe('Nano-Banana-3-Layers-官转')
+  })
+  it('split into layers: priced per layer (main line ¥0.10 / ¥0.10 / ¥0.15, official ¥0.20 / ¥0.25 / ¥0.35), no 8K', () => {
+    const [lm, lb] = [MODELS[2], MODELS[3]]
+    const per = (m: typeof lm, size: string) => imageTotal(m, { model: m.name, size, ratio: 'auto', count: 1 }, 1)
+    expect([per(lm, '1K'), per(lm, '2K'), per(lm, '4K')]).toEqual([0.1, 0.1, 0.15])
+    expect([per(lb, '1K'), per(lb, '2K'), per(lb, '4K')]).toEqual([0.2, 0.25, 0.35])
+    expect(lm.tiers).not.toContain('8K')
+    expect(priceText(lm)).toBe('¥0.10～¥0.15 / 层')
   })
   it('main line: 7 ratios, no auto; official line: auto + 14 ratios; both transparent', () => {
     expect(ratiosOf('Nano-Banana-3')).toHaveLength(7)
@@ -61,6 +75,57 @@ describe('api', () => {
     expect(body.image).toHaveLength(2)
     expect(String(body.image[0])).toMatch(/^data:image\/png;base64,/)
   })
+  it('split into layers: one picture, links back, every layer fetched; a layer that cannot be fetched keeps its link', async () => {
+    setKey('test-key', false)
+    const posts: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (/generations$/.test(url)) {
+        posts.push(JSON.parse(String(init!.body)))
+        return new Response(JSON.stringify({ task_id: 'L1', data: [{ url: 'https://api.cllapi.com/mock/0.png', name: 'background' }, { url: 'https://api.cllapi.com/mock/1.png', name: 'cup' }, { url: 'https://api.cllapi.com/mock/bad.png', name: 'logo' }] }), { status: 200 })
+      }
+      if (/bad/.test(url)) return new Response('', { status: 404 })
+      return new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'Content-Type': 'image/png' } })
+    })
+    const r = await generate({ kind: 'image', model: 'Nano-Banana-3-Layers', prompt: '', ratio: 'auto', size: '2K', refAssets: ['a', 'bb'], refNodes: [null, null], layers: { max: 30, text: false } })
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({ model: 'Nano-Banana-3-Layers', image_size: '2K', response_format: 'url' })
+    expect(posts[0]).not.toHaveProperty('aspect_ratio')
+    expect(posts[0]).not.toHaveProperty('n')
+    expect(posts[0]).not.toHaveProperty('max_images')
+    expect(posts[0].image).toHaveLength(1)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.layers!.map((l) => [!!l.blob, l.url, l.name])).toEqual([
+      [true, 'https://api.cllapi.com/mock/0.png', 'background'],
+      [true, 'https://api.cllapi.com/mock/1.png', 'cup'],
+      [false, 'https://api.cllapi.com/mock/bad.png', 'logo'],
+    ])
+  })
+  it('split into layers: background link fails, the split is still kept (paid for) using the first layer that came back', async () => {
+    setKey('test-key', false)
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (/generations$/.test(url)) return new Response(JSON.stringify({ data: [{ url: 'https://api.cllapi.com/mock/bad.png' }, { url: 'https://api.cllapi.com/mock/1.png' }] }), { status: 200 })
+      if (/bad/.test(url)) return new Response('', { status: 404 })
+      return new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'Content-Type': 'image/png' } })
+    })
+    const r = await generate({ kind: 'image', model: 'Nano-Banana-3-Layers', prompt: '', ratio: 'auto', size: '1K', refAssets: ['a'], refNodes: [null], layers: { max: 30, text: false } })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.layers![0].url).toBe('https://api.cllapi.com/mock/bad.png')
+    expect(r.blob).toBe(r.layers![1].blob)
+  })
+  it('split into layers: lands one picture that carries every layer, priced per layer', async () => {
+    setKey('test-key', false)
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [{ b64_json: btoa('PNG0') }, { b64_json: btoa('PNG1') }, { b64_json: btoa('PNG2') }] }), { status: 200 }))
+    useBoard.setState({ nodes: [], pending: [] })
+    const [pid] = await submitImages({ snap: { kind: 'image', model: 'Nano-Banana-3-Layers', prompt: '', ratio: 'auto', size: '1K', refAssets: ['a'], refNodes: [null], layers: { max: 30, text: false } }, count: 1, model: MODELS[2], sources: [] })
+    for (let i = 0; i < 50 && !useBoard.getState().nodes.length; i++) await new Promise((r) => setTimeout(r, 10))
+    const n = useBoard.getState().nodes.find((x) => x.pid === pid)!
+    expect(n.lay).toHaveLength(3)
+    expect(n.lay!.every((l) => l.asset)).toBe(true)
+    expect(n.price).toBeCloseTo(0.3)
+    expect(useBoard.getState().pending).toHaveLength(0)
+  })
   it('no key: nothing is sent', async () => {
     setKey('', false)
     const f = vi.fn()
@@ -86,5 +151,25 @@ describe('editor logic', () => {
     const p = buildPrompt([{ id: 'c1', rid: 'r1', kind: 'color', hex: '#ff0000' }], [{ id: 'r1', label: '杯子', box: { x: 0.1, y: 0.1, w: 0.3, h: 0.3 } }], '')
     expect(p.annot).toBe(true)
     expect(p.prompt).toMatch(/杯子/)
+  })
+})
+
+describe('zip', () => {
+  it('crc32 matches the standard check value', () => {
+    expect(crc32(new TextEncoder().encode('123456789')).toString(16)).toBe('cbf43926')
+  })
+  it('stores every file with its name and size; ends with the directory', async () => {
+    const z = new Uint8Array(await (await makeZip([{ name: '01-背景.png', blob: new Blob([new Uint8Array([1, 2, 3])]) }, { name: 'b.png', blob: new Blob([new Uint8Array([4, 5])]) }])).arrayBuffer())
+    const v = new DataView(z.buffer)
+    expect(v.getUint32(0, true)).toBe(0x04034b50)
+    const end = z.length - 22
+    expect(v.getUint32(end, true)).toBe(0x06054b50)
+    expect(v.getUint16(end + 10, true)).toBe(2)
+    const cd = v.getUint32(end + 16, true)
+    expect(v.getUint32(cd, true)).toBe(0x02014b50)
+    const nameLen = v.getUint16(26, true)
+    expect(new TextDecoder().decode(z.slice(30, 30 + nameLen))).toBe('01-背景.png')
+    expect(Array.from(z.slice(30 + nameLen, 33 + nameLen))).toEqual([1, 2, 3])
+    expect(v.getUint32(14, true)).toBe(crc32(new Uint8Array([1, 2, 3])))
   })
 })

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Github, ImagePlus, KeyRound, Loader2, Trash2, X } from 'lucide-react'
+import { Github, ImagePlus, KeyRound, Layers, Loader2, Trash2, X } from 'lucide-react'
 import { useBoard, loadDoc, removeNodes, dropPending } from '../doc/store'
 import type { BoardNode } from '../doc/types'
 import { useNodeSrc } from '../doc/media'
@@ -9,7 +9,8 @@ import { useToast, toast } from '../app/toast'
 import { useEdit } from '../edit/store'
 import * as E from '../edit/store'
 import { delBlob } from './db'
-import { BACKUP_MODEL, MAIN_MODEL, PRICING_URL, REGISTER_URL, REPO_URL, SITE_URL } from './config'
+import { BACKUP_MODEL, LAYERS_BACKUP, LAYERS_MODEL, MAIN_MODEL, PRICING_URL, REGISTER_URL, REPO_URL, SITE_URL } from './config'
+import { LayersView, openLayers } from '../ui/LayersView'
 import { useKey, setKey, clearKey } from './key'
 import { checkKey } from './api'
 import { toggleLang, useLang, useT } from './i18n'
@@ -72,9 +73,13 @@ export function App() {
       {open && (
         <Suspense fallback={null}>
           <EditStudio />
-          <BackupBar />
+          <div className="nx-backups">
+            <BackupBar />
+            <LayersBackup />
+          </div>
         </Suspense>
       )}
+      {!open && <LayersView />}
       <Toasts />
     </div>
   )
@@ -240,7 +245,10 @@ function Card({ root, nodes, hot }: { root: BoardNode; nodes: BoardNode[]; hot: 
     if (!window.confirm(t.delAsk)) return
     const ids = versions.map((v) => v.id)
     removeNodes(ids)
-    for (const v of versions) if (v.asset) void delBlob(v.asset).catch(() => {})
+    for (const v of versions) {
+      if (v.asset) void delBlob(v.asset).catch(() => {})
+      for (const l of v.lay || []) if (l.asset && l.asset !== v.asset) void delBlob(l.asset).catch(() => {})
+    }
   }
   return (
     <div ref={ref} className={'nx-card' + (hot ? ' hot' : '')}>
@@ -252,6 +260,11 @@ function Card({ root, nodes, hot }: { root: BoardNode; nodes: BoardNode[]; hot: 
           {last.natW}×{last.natH}
           {versions.length > 1 ? ` · ${versions.length}` : ''}
         </span>
+        {root.lay?.length ? (
+          <button className="nx-lyb" onClick={() => openLayers(root.id)} title={t.layersTitle}>
+            <Layers size={13} /> {t.layers} {root.lay.length}
+          </button>
+        ) : null}
         <button className="nx-icon" onClick={del} title={t.del} aria-label={t.del}>
           <Trash2 size={14} />
         </button>
@@ -282,6 +295,35 @@ function BackupBar() {
       }}
     >
       {t.backup}
+    </button>
+  )
+}
+
+/** After a split into layers failed on the main line, offer the official line (costs more per layer, so never automatic). */
+function LayersBackup() {
+  const t = useT()
+  const st = useEdit()
+  const pending = useBoard((s) => s.pending)
+  const [busy, setBusy] = useState(false)
+  const job = [...st.jobs].reverse().find((j) => j.kind === 'layers')
+  if (!job || job.state !== 'fail' || st.crop || st.adj || st.gen) return null
+  const p = pending.find((x) => x.id === job.pid)
+  // only for the picture that failed, and only when the main line itself failed (not key / balance problems)
+  if (!p || p.snap.model !== LAYERS_MODEL || !p.sources.includes(st.cur) || !/^没改成/.test(p.error?.[0] || '')) return null
+  return (
+    <button
+      className="nx-backup"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        const ok = await E.extract('layers', { model: LAYERS_BACKUP })
+        setBusy(false)
+        if (!ok) return
+        E.dropJob(job.id)
+        dropPending(p.id)
+      }}
+    >
+      {t.layersBackup}
     </button>
   )
 }

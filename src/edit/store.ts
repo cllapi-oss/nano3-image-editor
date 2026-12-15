@@ -15,6 +15,7 @@ import { detectObjects } from './detect'
 import { drawAnnotation, renderAdjusted } from './draw'
 import { ADJ0, cropMode, isPlain, type Adjust } from './adjust'
 import { EDITOR_NAME } from './name'
+import { featherOf, INPAINT_HEAD, INPAINT_RATIOS, planCrop, toCropBox, toCropPx } from './inpaint'
 import { buildPrompt, escStep, isTextLabel, moveKinds, moveVerbs, numberRegions, packObjs, unpackObjs, type Box, type Card, type CardRef, type Obj, type Region } from './logic'
 
 export type Tool = 'select' | 'box' | 'crop' | 'adjust'
@@ -62,9 +63,10 @@ export interface EditState {
   moveTo: (Box & { r?: number }) | null
   adj: Adjust | null
   ratio: string
+  inpaint: boolean
 }
 
-const init = (): Omit<EditState, 'model' | 'size'> => ({
+const init = (): Omit<EditState, 'model' | 'size' | 'inpaint'> => ({
   open: null,
   cur: '',
   view: 'cur',
@@ -97,7 +99,15 @@ function readSet(): { model: string; size: string } {
     return { model: '', size: '2K' }
   }
 }
-export const useEdit = create<EditState>(() => ({ ...init(), ...readSet(), det: {} }))
+const INPAINT_KEY = 'nano3-editor-inpaint'
+function readInpaint(): boolean {
+  try {
+    return localStorage.getItem(INPAINT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+export const useEdit = create<EditState>(() => ({ ...init(), ...readSet(), inpaint: readInpaint(), det: {} }))
 const S = () => useEdit.getState()
 const set = (p: Partial<EditState>) => useEdit.setState(p)
 const nodeOf = (id: string) => useBoard.getState().nodes.find((n) => n.id === id && !n.hidden)
@@ -129,6 +139,21 @@ export function setModel(name: string): void {
 export function setSize(size: string): void {
   set({ size })
   saveSet()
+}
+export function setInpaint(on: boolean): void {
+  set({ inpaint: !!on, genErr: null })
+  try {
+    localStorage.setItem(INPAINT_KEY, on ? '1' : '0')
+  } catch {
+  }
+}
+export function inpaintWhy(st = S(), want = curRatio()): string {
+  const used = st.cards.filter((c) => st.regions.some((r) => r.id === c.rid))
+  if (!used.length) return 'none'
+  if (used.some((c) => c.kind === 'move' && c.to)) return '移动 / 缩放 / 旋转要动到框外，这次按整张重绘'
+  if (st.whole.trim()) return '写了整张图的要求，这次按整张重绘'
+  if (want) return '扩展比例要改整张图，这次按整张重绘'
+  return ''
 }
 function saveSet(): void {
   try {
@@ -480,7 +505,7 @@ export async function apply(): Promise<boolean> {
     }
     const ratio = want || ratioFor(m, n, size, refAssets.length)
     const fixed = fixImageParams({ model: m.name, size, ratio, count: 1 }, m, refAssets.length).params
-    const snap: GenSnapshot = {
+    let snap: GenSnapshot = {
       kind: 'image',
       model: m.name,
       prompt: plan.prompt,
@@ -489,6 +514,15 @@ export async function apply(): Promise<boolean> {
       refAssets,
       refNodes: refAssets.map((_, i) => (i === 0 ? n.id : null)),
       edit: { root: S().open?.root || n.id, n: st.cards.length + (st.whole.trim() ? 1 : 0) + (want ? 1 : 0) },
+    }
+    if (st.inpaint) {
+      const why = inpaintWhy(st, want)
+      if (why && why !== 'none') toast(why)
+      if (!why) {
+        const loc = await inpaintSnap(st, n, m, size, snap, plan.refAssets)
+        if (typeof loc === 'string') toast(loc)
+        else snap = loc
+      }
     }
     useBoard.setState({ lastEdited: n.id })
     const ids = await submitImages({ snap, count: 1, model: m, sources: [n.id], anchor: n.id })
@@ -501,6 +535,43 @@ export async function apply(): Promise<boolean> {
     return false
   } finally {
     applying = false
+  }
+}
+async function inpaintSnap(st: EditState, n: BoardNode, m: ImageModel, size: string, full: GenSnapshot, cardRefs: string[]): Promise<GenSnapshot | string> {
+  const W = n.natW || 0
+  const H = n.natH || 0
+  const nums = numberRegions(st.cards)
+  const regs = st.regions.filter((r) => nums.has(r.id))
+  const allowed = INPAINT_RATIOS.filter((r) => ratiosOf(m.name).includes(r) && !ratioOff(m.name, r, size))
+  const pc = planCrop(regs.map((r) => r.box), W, H, allowed)
+  if (!pc) return '框太大了，这次按整张重绘'
+  const cregs = regs.map((r) => ({ ...r, box: toCropBox(r.box, pc.rect, W, H) }))
+  const p = buildPrompt(st.cards, cregs, '', '')
+  const crop = await cropAsset(n.asset, pc.rect).catch(() => null)
+  if (!crop) return '这张图读不出来，这次按整张重绘'
+  const an = await drawAnnotation(crop, cregs, nums, st.cards)
+  if (!an) return '标注图没画出来，这次按整张重绘'
+  const ca = await host.saveImage(crop)
+  const aa = await host.saveImage(an)
+  const refAssets = [ca.id, aa.id, ...cardRefs]
+  const fixed = fixImageParams({ model: m.name, size, ratio: pc.ratio, count: 1 }, m, refAssets.length).params
+  if (fixed.ratio !== pc.ratio) return '这个比例出不了，这次按整张重绘'
+  return {
+    ...full,
+    prompt: `${INPAINT_HEAD}\n${p.prompt}`,
+    ratio: fixed.ratio,
+    size: fixed.size,
+    refAssets,
+    refNodes: refAssets.map((_, i) => (i === 0 ? n.id : null)),
+    inpaint: {
+      base: n.asset,
+      W,
+      H,
+      rect: pc.rect,
+      boxes: regs.map((r) => toCropPx(r.box, pc.rect, W, H)),
+      feather: featherOf(pc.pad),
+      full: { prompt: full.prompt, ratio: full.ratio, size: full.size, refAssets: full.refAssets, refNodes: full.refNodes },
+    },
   }
 }
 function watchGen(): void {
@@ -567,8 +638,9 @@ export function extractModel(): { m: ImageModel; size: string } | undefined {
   }
   return undefined
 }
-export function layersModel(): ImageModel | undefined {
+export function layersModel(name?: string): ImageModel | undefined {
   const list = (useSession.getState().catalog?.image || []).filter((m) => m.layers && /^Nano-Banana-3-Layers/i.test(nbKey(m.name)))
+  if (name) return list.find((m) => nbKey(m.name) === nbKey(name))
   return list.find((m) => nbKey(m.name) === 'Nano-Banana-3-Layers') || list[0]
 }
 export function layersSize(m: ImageModel): string {
@@ -609,10 +681,10 @@ export function cutPrompt(label: string): string {
   ].join('\n')
 }
 const jobWatch = new Map<string, () => void>()
-export async function extract(kind: ExtractKind): Promise<boolean> {
+export async function extract(kind: ExtractKind, opt?: { model?: string }): Promise<boolean> {
   const st = S()
   if (st.gen || (kind === 'bg' && (applying || expanding))) return (toast('正在生成新版本，出好后再提取'), false)
-  if (kind !== 'bg') return extractRun(kind, st)
+  if (kind !== 'bg') return extractRun(kind, st, opt)
   applying = true
   try {
     return await extractRun(kind, st)
@@ -620,7 +692,7 @@ export async function extract(kind: ExtractKind): Promise<boolean> {
     applying = false
   }
 }
-async function extractRun(kind: ExtractKind, st: ReturnType<typeof S>): Promise<boolean> {
+async function extractRun(kind: ExtractKind, st: ReturnType<typeof S>, opt?: { model?: string }): Promise<boolean> {
   const n = nodeOf(st.cur)
   if (!n || !n.asset) return (toast('这张图不在了'), false)
   const r = st.regions.find((x) => x.id === st.sel)
@@ -628,7 +700,7 @@ async function extractRun(kind: ExtractKind, st: ReturnType<typeof S>): Promise<
   let snap: GenSnapshot
   let model: ImageModel
   if (kind === 'layers') {
-    const m = layersModel()
+    const m = layersModel(opt?.model)
     if (!m) return (toast('现在不能拆图层'), false)
     model = m
     snap = { kind: 'image', model: m.name, prompt: '', ratio: AUTO, size: layersSize(m), refAssets: [n.asset], refNodes: [n.id], layers: { max: LAYER_DEFAULT, text: false } }
@@ -810,5 +882,5 @@ export function _resetEdit(): void {
   for (const f of jobWatch.values()) f()
   jobWatch.clear()
   inflight.clear()
-  useEdit.setState({ ...init(), model: '', size: '2K', det: {} })
+  useEdit.setState({ ...init(), model: '', size: '2K', inpaint: false, det: {} })
 }

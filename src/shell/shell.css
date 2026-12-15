@@ -40,4 +40,21 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 @keyframes nx-spin { to { transform: rotate(360deg); } }
 .nx-toasts { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .nx-toast { background: rgba(30,31,34,.95); color: #fff; padding: 8px 14px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.4); font-size: 13px; }
-.nx-backup { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 90; background: #fff; color: #111; font-weight: 600; padding: 10px 18px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.nx-backups { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.nx-backups:empty { display: none; }
+.nx-backup { pointer-events: auto; background: #fff; color: #111; font-weight: 600; padding: 10px 18px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.nx-lyb { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px; background: #2a2c31; color: #e9e9ea; font-size: 12px; }
+.nx-lyb:hover { background: #3a3d43; color: #fff; }
+.nx-ly { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: 24px; user-select: text; -webkit-user-select: text; }
+.nx-ly-box { width: min(920px, 100%); max-height: 100%; overflow: auto; background: #1b1c1f; color: #e9e9ea; border: 1px solid #2c2e33; border-radius: 16px; padding: 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.6); font-size: 14px; }
+.nx-ly-head { display: flex; align-items: center; gap: 12px; }
+.nx-ly-head b { flex: 1; font-size: 16px; }
+.nx-ly-all { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 10px; background: #fff; color: #111; font-weight: 600; }
+.nx-ly-all:disabled { opacity: .5; cursor: default; }
+.nx-ly-hint { margin: 6px 0 12px; color: #9a9ca1; font-size: 12px; }
+.nx-ly-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.nx-ly-item { border-radius: 12px; overflow: hidden; border: 1px solid #26282c; background: #141518; }
+.nx-ly-pic { aspect-ratio: 1; background: repeating-conic-gradient(#2a2c31 0% 25%, #202226 0% 50%) 50% / 16px 16px; }
+.nx-ly-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.nx-ly-item .nx-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-ly-miss { display: grid; place-items: center; padding: 12px; text-align: center; color: #9a9ca1; font-size: 12px; background: #141518; }

@@ -1,5 +1,6 @@
 // The editor's document: a list of images (versions and extracted pieces) plus running jobs.
 import type { SavedObj } from '../edit/logic'
+import type { InpaintSnap } from '../edit/inpaint'
 import type { ErrPair } from '../lib/errors'
 import type { Expand } from '../lib/rules'
 
@@ -18,6 +19,7 @@ export interface GenSnapshot {
   layers?: { max: number; text: boolean }
   tool?: { kind: 'outpaint'; expand: Expand }
   edit?: { root: string; n: number }
+  inpaint?: InpaintSnap
 }
 
 export interface BoardNode {
@@ -44,6 +46,13 @@ export interface BoardNode {
   hidden?: boolean
   det?: SavedObj[]
   er?: string
+  /** split into layers: every layer saved in the browser (layer 1 = background = this node's own picture); url = could not be fetched, link only */
+  lay?: LayerFile[]
+}
+export interface LayerFile {
+  asset?: string
+  url?: string
+  name?: string
 }
 
 export interface PendingCard {
