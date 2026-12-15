@@ -1,4 +1,3 @@
-// Packs files into one .zip without compression (PNG is already compressed). No dependencies.
 const CRC = (() => {
   const t = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -30,8 +29,8 @@ export async function makeZip(files: { name: string; blob: Blob }[]): Promise<Bl
     const h = new DataView(head.buffer)
     h.setUint32(0, 0x04034b50, true)
     h.setUint16(4, 20, true)
-    h.setUint16(6, 0x0800, true) // names are UTF-8
-    h.setUint16(8, 0, true) // stored, not compressed
+    h.setUint16(6, 0x0800, true)
+    h.setUint16(8, 0, true)
     h.setUint16(10, time, true)
     h.setUint16(12, date, true)
     h.setUint32(14, crc, true)

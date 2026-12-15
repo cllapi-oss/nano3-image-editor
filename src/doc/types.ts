@@ -19,6 +19,7 @@ export interface GenSnapshot {
   layers?: { max: number; text: boolean }
   tool?: { kind: 'outpaint'; expand: Expand }
   edit?: { root: string; n: number }
+  ed?: string // which editor step made it (edit / inpaint / expand / remove background / cut out / layers)
   inpaint?: InpaintSnap
 }
 

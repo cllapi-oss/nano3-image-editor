@@ -523,10 +523,50 @@ function BottomOrAdjust() {
   const adj = useEdit((s) => s.adj)
   return adj ? (
     <div className="es-bottom">
+      <LayersBar />
       <AdjustPanel a={adj} />
     </div>
   ) : (
     <Bottom />
+  )
+}
+function LayersBar() {
+  const jobs = useEdit((s) => s.jobs)
+  const list = jobs.filter((j) => j.kind === 'layers')
+  const now = useTick(list.length > 0, 1000)
+  useBoard((s) => s.nodes.length)
+  const shown = list.filter((j) => j.state === 'run' || now - j.t < 60_000).slice(-2)
+  if (!shown.length) return null
+  return (
+    <div className="es-lbars">
+      {shown.map((j) => (
+        <div key={j.id} className={'es-lbar slide-in ' + j.state} role="status">
+          {j.state === 'run' ? <Loader2 size={15} className="spin" /> : j.state === 'done' ? <Layers size={15} /> : <X size={15} />}
+          <span>
+            {j.state === 'run'
+              ? `正在拆图层 · 已等 ${Math.max(0, Math.round((now - j.t) / 1000))} 秒（一般约 1 分钟，可以接着改图）`
+              : j.state === 'done'
+                ? `已拆成 ${E.layerCount(j.pid) || ''} 层`.replace('  ', ' ')
+                : '拆图层没成功，可以再试一次'}
+          </span>
+          {j.state === 'run' && (
+            <button className="es-lbtn" onClick={() => void E.cancelJob(j.id)}>
+              取消
+            </button>
+          )}
+          {j.state === 'done' && (
+            <button className="es-lbtn hi" onClick={() => openLayers(j.node)}>
+              查看图层
+            </button>
+          )}
+          {j.state !== 'run' && (
+            <button className="es-x" aria-label="关掉" onClick={() => E.dropJob(j.id)}>
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
   )
 }
 function AdjustPanel({ a }: { a: Adjust }) {
@@ -981,6 +1021,7 @@ function Bottom() {
   }
   return (
     <div className="es-bottom">
+      <LayersBar />
       <div className="es-bar">
         {n > 0 && (
           <div className="es-chips">
@@ -1237,7 +1278,7 @@ function jobText(j: E.Job): string {
   return `${what}没成功，可以再试一次`
 }
 function Jobs() {
-  const jobs = useEdit((s) => s.jobs)
+  const jobs = useEdit((s) => s.jobs).filter((j) => j.kind !== 'layers')
   const now = useTick(jobs.length > 0, 1000)
   const shown = jobs.filter((j) => j.state === 'run' || now - j.t < 15000)
   if (!shown.length) return null

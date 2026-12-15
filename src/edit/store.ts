@@ -523,6 +523,7 @@ export async function apply(): Promise<boolean> {
       refAssets,
       refNodes: refAssets.map((_, i) => (i === 0 ? n.id : null)),
       edit: { root: S().open?.root || n.id, n: st.cards.length + (st.whole.trim() ? 1 : 0) + (want ? 1 : 0) },
+      ed: want && !st.cards.length && !st.whole.trim() ? '扩图' : '改图',
     }
     if (st.inpaint) {
       const why = inpaintWhy(st, want)
@@ -530,7 +531,7 @@ export async function apply(): Promise<boolean> {
       if (!why) {
         const loc = await inpaintSnap(st, n, m, size, snap, plan.refAssets)
         if (typeof loc === 'string') toast(loc)
-        else snap = loc
+        else snap = { ...loc, ed: '局部重绘' }
       }
     }
     useBoard.setState({ lastEdited: n.id })
@@ -722,7 +723,7 @@ async function extractRun(kind: ExtractKind, st: ReturnType<typeof S>, opt?: { m
     const m = layersModel(opt?.model)
     if (!m) return (toast('现在不能拆图层'), false)
     model = m
-    snap = { kind: 'image', model: m.name, prompt: '', ratio: AUTO, size: layersSize(m), refAssets: [n.asset], refNodes: [n.id], layers: { max: LAYER_DEFAULT, text: false } }
+    snap = { kind: 'image', model: m.name, prompt: '', ratio: AUTO, size: layersSize(m), refAssets: [n.asset], refNodes: [n.id], layers: { max: LAYER_DEFAULT, text: false }, ed: '拆图层' }
   } else {
     const x = extractModel()
     if (!x) return (toast('现在不能提取'), false)
@@ -736,7 +737,7 @@ async function extractRun(kind: ExtractKind, st: ReturnType<typeof S>, opt?: { m
     }
     const ratio = ratioFor(x.m, n, x.size, refAssets.length)
     const fixed = fixImageParams({ model: x.m.name, size: x.size, ratio, count: 1 }, x.m, refAssets.length).params
-    snap = { kind: 'image', model: x.m.name, prompt: kind === 'bg' ? bgPrompt(r?.label) : cutPrompt(r!.label), ratio: fixed.ratio, size: fixed.size, bg: true, refAssets, refNodes: refAssets.map((_, i) => (i === 0 ? n.id : null)) }
+    snap = { kind: 'image', model: x.m.name, prompt: kind === 'bg' ? bgPrompt(r?.label) : cutPrompt(r!.label), ratio: fixed.ratio, size: fixed.size, bg: true, refAssets, refNodes: refAssets.map((_, i) => (i === 0 ? n.id : null)), ed: kind === 'bg' ? '移除背景' : '提取' }
     if (kind === 'bg') snap.edit = { root: st.open?.root || n.id, n: 0 }
   }
   const label = kind === 'bg' ? '移除背景' : kind === 'layers' ? '拆图层' : r!.label
@@ -772,6 +773,23 @@ async function extractRun(kind: ExtractKind, st: ReturnType<typeof S>, opt?: { m
 }
 export function dropJob(id: string): void {
   set({ jobs: S().jobs.filter((j) => j.id !== id) })
+}
+export async function cancelJob(id: string): Promise<boolean> {
+  const j = S().jobs.find((x) => x.id === id)
+  if (!j || j.state !== 'run') return false
+  return confirmCancel(j.pid)
+}
+export function layerCount(pid: string): number {
+  const nodes = useBoard.getState().nodes
+  const base = nodes.find((x) => x.pid === pid)
+  if (!base) return 0
+  const lay = (base as { lay?: unknown[] }).lay
+  if (Array.isArray(lay)) return lay.length
+  if (!base.snap?.layers) return 1
+  type LN = { hidden?: boolean; kind: string; sources?: string[]; sentAt?: number; snap?: { layers?: unknown; ly?: string } }
+  const b = base as unknown as LN
+  const src = (b.sources || []).join('|')
+  return (nodes as unknown as LN[]).filter((n) => !n.hidden && n.kind === 'image' && !!n.snap?.layers && !n.snap.ly && n.sentAt === b.sentAt && (n.sources || []).join('|') === src).length
 }
 
 const FULL: Box = { x: 0, y: 0, w: 1, h: 1 }
@@ -861,6 +879,7 @@ export async function confirmExpand(e: Expand): Promise<boolean> {
       refAssets: [n.asset],
       refNodes: [n.id],
       edit: { root: st.open?.root || n.id, n: 0 },
+      ed: '扩图',
     }
     useBoard.setState({ lastEdited: n.id })
     const ids = await submitImages({ snap, count: 1, model: m, sources: [n.id], anchor: n.id })

@@ -10,7 +10,7 @@ vi.mock('../src/host', () => ({
 
 import { LAYERS_BACKUP, LAYERS_MODEL, MODELS, catalog } from '../src/shell/config'
 import { autoOK, bgNow, ratiosOf, imageTotal, priceText } from '../src/lib/rules'
-import { crc32, makeZip } from '../src/shell/zip'
+import { crc32, makeZip } from '../src/lib/zip'
 import { submitImages } from '../src/doc/runner'
 import { useBoard } from '../src/doc/store'
 import { errOf, generate } from '../src/shell/api'
@@ -19,7 +19,7 @@ import { runDetect } from '../src/edit/detectRun'
 import { detectModels } from '../src/edit/detect'
 import { buildPrompt, parseObjectsStrict } from '../src/edit/logic'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks()))
 
 describe('models', () => {
   it('the two Nano Banana 3 models, plus the two split-into-layers lines', () => {
@@ -171,5 +171,40 @@ describe('zip', () => {
     expect(new TextDecoder().decode(z.slice(30, 30 + nameLen))).toBe('01-背景.png')
     expect(Array.from(z.slice(30 + nameLen, 33 + nameLen))).toEqual([1, 2, 3])
     expect(v.getUint32(14, true)).toBe(crc32(new Uint8Array([1, 2, 3])))
+  })
+})
+
+describe('layers: 3D view', () => {
+  it('tilted stack, spacing slider, 3D / flat, list from top layer to background with download all', async () => {
+    const { createElement } = await import('react')
+    const { createRoot } = await import('react-dom/client')
+    const { act } = await import('react')
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const u1 = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
+    const u2 = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const LV = await import('../src/ui/LayersView')
+    const lay = [{ asset: 'b0' }, { asset: 'b1', name: 'cup' }, { url: 'https://api.cllapi.com/mock/2.png', name: 'text' }]
+    useBoard.setState({ nodes: [{ id: 'n1', kind: 'image', asset: 'a1', x: 0, y: 0, width: 300, height: 200, natW: 1500, natH: 1000, mime: 'image/png', zIndex: 1, origin: 'gen', createdAt: 1, lay }] } as never)
+    LV.openLayers('n1')
+    const box = document.createElement('div')
+    document.body.appendChild(box)
+    const root = createRoot(box)
+    await act(async () => root.render(createElement(LV.LayersView)))
+    const zs = () => [...box.querySelectorAll<HTMLElement>('.lv-plane')].map((p) => p.style.transform)
+    expect(zs()).toEqual(['translateZ(-60px)', 'translateZ(0px)', 'translateZ(60px)'])
+    expect(box.querySelector('.lv')!.className).toContain('lv-out') // opened from the list: fixed over the page
+    expect([...box.querySelectorAll('.lv-row')].map((r) => r.getAttribute('data-row'))).toEqual(['2', '1', '0'])
+    expect(box.querySelector('.lv-all')).toBeTruthy()
+    await act(async () => LV.useLayers.setState((s) => ({ pose: { ...s.pose, spacing: 100 } })))
+    expect(zs()).toEqual(['translateZ(-100px)', 'translateZ(0px)', 'translateZ(100px)'])
+    const flat = [...box.querySelectorAll('button')].find((b) => b.textContent === '平面' || b.textContent === 'Flat')!
+    await act(async () => flat.click())
+    expect(zs()).toEqual(['translateZ(0px)', 'translateZ(0px)', 'translateZ(0px)'])
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(box.querySelector('.lv')).toBeNull()
+    await act(async () => root.unmount())
+    box.remove()
+    u1.mockRestore()
+    u2.mockRestore()
   })
 })
