@@ -328,6 +328,15 @@ export function deselect(): void {
 export function closePop(): void {
   set({ pop: false, editing: null, moveTo: null })
 }
+export function dismissPop(): boolean {
+  const st = S()
+  if (st.sel && !st.cards.some((c) => c.rid === st.sel)) {
+    deselect()
+    return true
+  }
+  closePop()
+  return false
+}
 export function setTab(tab: Tab): void {
   const st = S()
   const r = st.regions.find((x) => x.id === st.sel)
@@ -444,7 +453,7 @@ export function pressEsc(now = Date.now()): boolean {
   }
   const a = escStep({ pop: st.pop, sel: !!st.sel, armed: now - st.armed < 2500 })
   if (a === 'closePop') {
-    closePop()
+    dismissPop()
     return false
   }
   if (a === 'deselect') {
@@ -681,9 +690,19 @@ export function cutPrompt(label: string): string {
   ].join('\n')
 }
 const jobWatch = new Map<string, () => void>()
+let layering = false
 export async function extract(kind: ExtractKind, opt?: { model?: string }): Promise<boolean> {
   const st = S()
   if (st.gen || (kind === 'bg' && (applying || expanding))) return (toast('正在生成新版本，出好后再提取'), false)
+  if (kind === 'layers') {
+    if (layering) return false
+    layering = true
+    try {
+      return await extractRun(kind, st, opt)
+    } finally {
+      layering = false
+    }
+  }
   if (kind !== 'bg') return extractRun(kind, st, opt)
   applying = true
   try {

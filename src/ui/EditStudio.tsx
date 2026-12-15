@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, CheckCheck, ChevronDown, Crop as CropIcon, Download, Eraser, Focus, ImagePlus, Loader2, MousePointer2, Palette, Settings2, SquareDashed, Trash2, X, ArrowUp, Type, Ban, ScanLine, Layers, ScanSearch, Move, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, ChevronDown, Crop as CropIcon, Download, Eraser, Focus, ImagePlus, Loader2, MousePointer2, Palette, Settings2, SquareDashed, ImageMinus, X, ArrowUp, Type, Ban, ScanLine, Layers, ScanSearch, Move, SlidersHorizontal } from 'lucide-react'
 import { useBoard, select } from '../doc/store'
 import type { BoardNode } from '../doc/types'
 import { useNodeSrc, downloadNodes } from '../doc/media'
 import { panToBox, areaSize } from '../doc/runner'
 import { host } from '../host'
 import { toast } from '../app/toast'
+import { useSession } from '../app/session'
 import * as E from '../edit/store'
 import { useEdit, type Tab } from '../edit/store'
 import { bgRamp, boxCorners, boxFrom, cardText, dragBox, scaleBox, fakeProgress, hitTest, textOf, type Box, type Card, type CardRef, type Grip, type Region } from '../edit/logic'
@@ -122,10 +123,85 @@ function Tools({ off = 0 }: { off?: number }) {
           {it.icon}
         </button>
       ))}
+      <LayersTool busy={busy} />
       <i className="es-tsep" />
       <button className="es-tool" title="重新识别：再认一次图里的东西（约几厘钱）" aria-label="重新识别" disabled={busy || loading} onClick={() => void E.redetect()}>
         {loading ? <Loader2 size={17} className="spin" /> : <ScanSearch size={17} />}
       </button>
+    </div>
+  )
+}
+
+function LayersTool({ busy }: { busy: boolean }) {
+  useEdit((s) => s.model + s.size + s.cur)
+  useSession((s) => s.catalog)
+  const [open, setOpen] = useState(false)
+  const [going, setGoing] = useState(false)
+  const lock = useRef(false)
+  const has = !!E.layersModel()
+  useEffect(() => {
+    if (busy || !has) setOpen(false)
+  }, [busy, has])
+  const box = useRef<HTMLDivElement | null>(null)
+  const btn = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (!open || !has) return
+    const out = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || document.querySelector('.lv')) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setOpen(false)
+      btn.current?.focus()
+    }
+    document.addEventListener('pointerdown', out, true)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      document.removeEventListener('pointerdown', out, true)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [open, has])
+  if (!has) return null
+  const p = E.extractPrice('layers').text
+  const tip = `拆图层：把整张图拆成底图 + 每个元素一层，按层收费，一般 3～8 层 · ${p}`
+  const go = async () => {
+    if (lock.current || busy) return
+    lock.current = true
+    setGoing(true)
+    try {
+      if (await E.extract('layers')) setOpen(false)
+    } finally {
+      lock.current = false
+      setGoing(false)
+    }
+  }
+  return (
+    <div className="es-ltool" ref={box}>
+      <button ref={btn} className={'es-tool' + (open ? ' on' : '')} title={tip} aria-label={tip} aria-haspopup="dialog" aria-expanded={open} disabled={busy} onClick={() => {
+          if (!open) E.dismissPop()
+          setOpen(!open)
+        }}>
+        <Layers size={17} />
+      </button>
+      {open && (
+        <div className="es-lconfirm" role="dialog" aria-label="拆图层">
+          <b>拆图层</b>
+          <p>把整张图拆成底图 + 每个元素一层（透明 PNG），放回原来的位置。</p>
+          <p className="es-lprice">
+            按拆出的层数收费，一般 3～8 层 · <em>{p}</em>
+          </p>
+          <div className="es-lbtns">
+            <button className="es-ghost" onClick={() => setOpen(false)}>
+              取消
+            </button>
+            <button className="es-white" disabled={going || busy} onClick={() => void go()}>
+              {going ? '开始拆…' : '开始拆'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -589,7 +665,7 @@ function CardBody({ c, label }: { c: Card; label: string }) {
   if (c.kind === 'remove')
     return (
       <>
-        <Trash2 size={12} />
+        <Eraser size={12} />
         <span className="es-tt">{cardText(c, label)}</span>
       </>
     )
@@ -651,7 +727,7 @@ function Acts({ lead, send }: { lead?: React.ReactNode; send?: React.ReactNode }
     { k: 'color', icon: <Palette size={17} />, tip: '颜色：换成指定颜色' },
     { k: 'text', icon: <Type size={17} />, tip: '改字：把这里的文字改成新的，可以选文字颜色' },
     { k: 'extract', icon: <Focus size={17} />, tip: '提取：只留这个东西去掉背景（存成新版本）、单独存成一张新图，或拆成图层' },
-    { k: 'remove', icon: <Trash2 size={17} />, tip: '移除：把它去掉，自动补全背景' },
+    { k: 'remove', icon: <Eraser size={17} />, tip: '移除这个东西：从图里去掉它，自动补全背景（生成时扣费）' },
   ]
   return (
     <div className="es-acts" role="toolbar" aria-label="改法">
@@ -722,7 +798,7 @@ function EditBox({ region, init }: { region: Region; init?: Card }) {
           }
         }}
       />
-      <button className="es-close" aria-label="关闭" title="关闭（Esc）" onClick={E.closePop}>
+      <button className="es-close" aria-label="关闭" title="关闭（Esc）：还没加改动的框一起取消" onClick={() => void E.dismissPop()}>
         <X size={16} />
       </button>
       <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void addRef(e.target.files?.[0]), (e.target.value = ''))} />
@@ -762,7 +838,7 @@ function TextBox({ region, init }: { region: Region; init?: Card }) {
   const custom = !!hex && !TEXT_DOTS.includes(hex)
   return (
     <div className="es-edit es-textbox">
-      <button className="es-close" aria-label="关闭" title="关闭（Esc）" onClick={E.closePop}>
+      <button className="es-close" aria-label="关闭" title="关闭（Esc）：还没加改动的框一起取消" onClick={() => void E.dismissPop()}>
         <X size={16} />
       </button>
       <div className="es-dots" role="radiogroup" aria-label="文字颜色">
@@ -805,7 +881,7 @@ function ExtractBox({ region }: { region: Region }) {
   const pCut = E.extractPrice('cut').text
   const pLy = lm ? E.extractPrice('layers').text : ''
   const go = async () => {
-    if (!pick) return E.closePop()
+    if (!pick) return void E.dismissPop()
     setBusy(true)
     await E.extract(pick)
     setBusy(false)
@@ -821,7 +897,7 @@ function ExtractBox({ region }: { region: Region }) {
   const price = pick === 'bg' ? pBg : pick === 'cut' ? pCut : pick === 'layers' ? pLy : ''
   return (
     <div className="es-ext">
-      {can && opt('bg', <Eraser size={15} />, '移除背景', `只留"${region.label}"，去掉背景，存成新版本`, `存成新版本 · ${pBg}`)}
+      {can && opt('bg', <ImageMinus size={15} />, '移除背景', `只留"${region.label}"，去掉背景，存成新版本`, `存成新版本 · ${pBg}`)}
       {can && opt('cut', <ScanLine size={15} />, '提取', `把"${region.label}"单独存成一张新图`, `另存新图 · ${pCut}`)}
       {lm && opt('layers', <Layers size={15} />, '拆图层', '把整张图拆成底图和每个元素各一层，放到图库里（按拆出的层数收费，一般 3～8 层）', `一般 3～8 层 · ${pLy}`)}
       <button className="es-done wide" disabled={busy || !pick} onClick={() => void go()}>

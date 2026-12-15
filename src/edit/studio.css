@@ -350,3 +350,15 @@
 @media (max-width: 900px) { .es { --es-l: 48px; --es-r: 110px; } .es-main { grid-template-columns: var(--es-l) 1fr var(--es-r); } }
 
 @media (max-width: 560px) { .es-brow .es-pills button:not(.on) { display: none; } }
+
+.es-ltool { position: relative; display: flex; }
+.es-lconfirm { position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); z-index: 60; width: 240px; max-width: calc(100vw - 72px); padding: 12px 12px 10px; border-radius: 14px; background: rgba(32,33,36,.96); backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px); box-shadow: var(--gsh), 0 16px 40px -12px rgba(0,0,0,.6); color: #f2f2f2; font-size: 12px; line-height: 1.5; animation: es-lpop .14s cubic-bezier(.22,1,.36,1) both; }
+.es-tools:has(.es-lconfirm) { z-index: 65; } 
+@keyframes es-lpop { from { opacity: 0; transform: translateY(-50%) scale(.96); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
+.es-lconfirm b { display: block; font-size: 13px; margin-bottom: 4px; }
+.es-lconfirm p { margin: 0 0 6px; color: rgba(242,242,242,.75); }
+.es-lconfirm .es-lprice { color: #fff; }
+.es-lconfirm .es-lprice em { font-style: normal; font-weight: 600; }
+.es-lbtns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.es-lbtns .es-ghost { height: 32px; font-size: 12px; }
+.es-lbtns .es-white { height: 32px; }
