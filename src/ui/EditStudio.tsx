@@ -11,7 +11,7 @@ import * as E from '../edit/store'
 import { useEdit, type Tab } from '../edit/store'
 import { bgRamp, boxCorners, boxFrom, cardText, dragBox, scaleBox, fakeProgress, hitTest, textOf, type Box, type Card, type CardRef, type Grip, type Region } from '../edit/logic'
 import { sampleHalves } from '../edit/draw'
-import { ADJ0, ADJ_KEYS, adjustPixels, cropMode, dragCrop, type Adjust, type CropGrip } from '../edit/adjust'
+import { ADJ0, ADJ_KEYS, OUT_LIMIT, adjustPixels, cropMode, dragCrop, type Adjust, type CropGrip } from '../edit/adjust'
 import { expandOut } from '../doc/imgtool'
 import { EDITOR_NAME } from '../edit/name'
 import { INPAINT_TEXT } from '../edit/inpaint'
@@ -206,8 +206,19 @@ function LayersTool({ busy }: { busy: boolean }) {
   )
 }
 
-function useFit(ref: React.RefObject<HTMLDivElement | null>, w: number, h: number): { W: number; H: number } {
-  const [sz, setSz] = useState({ W: 0, H: 0 })
+export const ROOM_MIN = 140
+export function roomFit(FW: number, FH: number, AW: number, AH: number): { W: number; H: number; out: { x: number; y: number } } {
+  const span = 1 + 2 * OUT_LIMIT
+  const k0 = Math.min(1, Math.min(AW / span / Math.max(1, FW), AH / span / Math.max(1, FH)))
+  const kMin = Math.min(1, ROOM_MIN / Math.max(1, FW, FH))
+  const k = Math.max(k0, kMin)
+  const W = Math.max(1, Math.floor(FW * k + 1e-9))
+  const H = Math.max(1, Math.floor(FH * k + 1e-9))
+  const o = (a: number, b: number) => Math.max(0, Math.min(OUT_LIMIT, Math.floor(((a - b) / 2 / b) * 1000) / 1000))
+  return { W, H, out: { x: o(AW, W), y: o(AH, H) } }
+}
+function useFit(ref: React.RefObject<HTMLDivElement | null>, w: number, h: number): { W: number; H: number; AW: number; AH: number } {
+  const [sz, setSz] = useState({ W: 0, H: 0, AW: 0, AH: 0 })
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -215,7 +226,7 @@ function useFit(ref: React.RefObject<HTMLDivElement | null>, w: number, h: numbe
       const aw = el.clientWidth - 24
       const ah = el.clientHeight - 16
       const k = Math.min(aw / Math.max(1, w), ah / Math.max(1, h))
-      setSz({ W: Math.max(1, Math.floor(w * k)), H: Math.max(1, Math.floor(h * k)) })
+      setSz({ W: Math.max(1, Math.floor(w * k)), H: Math.max(1, Math.floor(h * k)), AW: Math.max(1, aw), AH: Math.max(1, ah) })
     }
     calc()
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(calc) : null
@@ -240,11 +251,9 @@ function Stage({ node }: { node: BoardNode }) {
   const st = useEdit()
   const wrap = useRef<HTMLDivElement | null>(null)
   const img = useRef<HTMLDivElement | null>(null)
-  const { W: FW, H: FH } = useFit(wrap, node.natW || 1, node.natH || 1)
+  const { W: FW, H: FH, AW, AH } = useFit(wrap, node.natW || 1, node.natH || 1)
   const roomy = st.tool === 'crop' && E.canExpand(node)
-  const W = roomy ? Math.round(FW * 0.62) : FW
-  const H = roomy ? Math.round(FH * 0.62) : FH
-  const out = roomy ? { x: (FW - W) / 2 / Math.max(1, W), y: (FH - H) / 2 / Math.max(1, H) } : { x: 0, y: 0 }
+  const { W, H, out } = roomy ? roomFit(FW, FH, AW, AH) : { W: FW, H: FH, out: { x: 0, y: 0 } }
   const { src } = useNodeSrc(node, true)
   const [hover, setHover] = useState<string | null>(null)
   const [drag, setDragState] = useState<Drag | null>(null)
@@ -400,7 +409,7 @@ function Stage({ node }: { node: BoardNode }) {
               </div>
             )}
             {drawBox && <div className={'es-box es-draw' + (drag?.kind === 'draw' && drag.crop ? ' crop' : '')} style={pos(drawBox)} />}
-            {st.crop && <CropBox b={st.crop} W={W} H={H} node={node} grip={cropGrip} room={(FH - H) / 2 + 8} />}
+            {st.crop && <CropBox b={st.crop} W={W} H={H} node={node} grip={cropGrip} room={roomy ? (AH - H) / 2 + 8 : (FH - H) / 2 + 8} />}
             {sel && st.pop && !(st.tab === 'move' && st.moveTo) && <Pop region={sel} W={W} H={H} />}
           </div>
         )}

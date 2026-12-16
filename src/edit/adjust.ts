@@ -203,8 +203,8 @@ export function dragCrop(b: Box, g: CropGrip, dx: number, dy: number, out: { x: 
   let x2 = b.x + b.w
   let y2 = b.y + b.h
   if (g === 'move') {
-    const nx = Math.max(-ox, Math.min(1 + ox - b.w, b.x + dx))
-    const ny = Math.max(-oy, Math.min(1 + oy - b.h, b.y + dy))
+    const nx = b.w > 1 + 2 * ox ? b.x : Math.max(-ox, Math.min(1 + ox - b.w, b.x + dx))
+    const ny = b.h > 1 + 2 * oy ? b.y : Math.max(-oy, Math.min(1 + oy - b.h, b.y + dy))
     return { x: nx + 0, y: ny + 0, w: b.w, h: b.h }
   }
   if (g.includes('w')) x1 = Math.max(-ox, Math.min(x2 - CROP_MIN, x1 + dx))

@@ -22,6 +22,7 @@ export interface ModelMeta {
   tool?: string
   audio?: string
   units?: Record<string, number>
+  tok?: number
   video?: boolean
   simple?: boolean
   ff?: boolean
@@ -30,6 +31,7 @@ export interface ModelMeta {
   plays?: ('i2v' | 'flf' | 't2v' | 'ref' | 'v2v')[]
   refImgs?: number
   refVideoSec?: number
+  refVideoMinSec?: number
   durRange?: [number, number]
   durStep?: number
   sound?: boolean

@@ -25,6 +25,12 @@ export interface ImageModel {
   lflat?: boolean
   money?: Money
   tool?: ToolKind
+  tok?: TokPricing
+}
+export interface TokPricing {
+  price: number
+  out: Record<string, Record<string, Record<string, number>>>
+  quals: [string, string][]
 }
 
 export type ToolKind = 'outpaint' | 'upscale' | 'enhance'
@@ -113,8 +119,104 @@ export interface ImageParams {
   multi?: 'fuse' | 'each'
   lmax?: number
   ltext?: boolean
-  bg?: 'opaque' | 'transparent'
+  bg?: 'opaque' | 'transparent' | 'auto'
   fmt?: 'image' | 'gif'
+  q?: string
+  ofmt?: string
+  cx?: string
+  md?: string
+  gfn?: number
+  gfd?: number
+  gsz?: string
+}
+export interface ImageOpts {
+  quality: string
+  output_format: string
+  complexity: string
+  moderation: string
+  background?: string
+  size?: string
+  frame_count?: number
+  frame_duration_ms?: number
+}
+export const TOK_BG: [string, string][] = [['opaque', '不透明'], ['transparent', '透明'], ['auto', '自动']]
+export const OUT_FORMATS: [string, string][] = [['png', 'PNG'], ['jpeg', 'JPEG'], ['webp', 'WebP']]
+export const TOK_FORMATS: [string, string][] = [...OUT_FORMATS, ['gif', 'GIF 动图']]
+export const GIF_FRAMES = [2, 4, 6, 8, 9, 12, 16]
+export const GIF_DURS = [100, 150, 200, 300, 500]
+export const GIF_SIZES: [string, string][] = [['384x384', '384×384'], ['512x512', '512×512'], ['768x768', '768×768'], ['768x432', '768×432 横'], ['432x768', '432×768 竖']]
+export const GIF_DEF = { frames: 9, dur: 200, size: '512x512' }
+export function gifGrid(frames: number): [number, number] {
+  return frames <= 8 ? [4, 2] : frames === 9 ? [3, 3] : frames <= 12 ? [4, 3] : [4, 4]
+}
+export function gifSizeOff(frames: number, size: string): string {
+  const [w, h] = String(size).split('x').map((x) => +x)
+  if (!(w > 0 && h > 0)) return '尺寸不对'
+  const [c, r] = gifGrid(frames)
+  const ok = (W: number, H: number) => W <= 3840 && H <= 3840 && W * H <= 8294400 && Math.max(W, H) / Math.min(W, H) <= 3
+  if (ok(c * w, r * h) || ok(r * w, c * h)) return ''
+  return `${frames} 帧拼起来太大，这个尺寸用不了；减少帧数或换小一点的尺寸`
+}
+const gifFrames = (v: unknown) => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= 16 ? (v as number) : GIF_DEF.frames)
+const gifDur = (v: unknown) => (typeof v === 'number' && v >= 20 && v <= 2000 ? Math.round(v / 10) * 10 : GIF_DEF.dur)
+export function gifOpts(p: Pick<ImageParams, 'gfn' | 'gfd' | 'gsz'>): { size: string; frame_count: number; frame_duration_ms: number } {
+  const n = gifFrames(p.gfn)
+  let sz = GIF_SIZES.some((x) => x[0] === p.gsz) ? p.gsz! : GIF_DEF.size
+  if (gifSizeOff(n, sz)) sz = GIF_DEF.size
+  return { size: sz, frame_count: n, frame_duration_ms: gifDur(p.gfd) }
+}
+export function optsParams(o: ImageOpts | undefined): Partial<ImageParams> {
+  if (!o) return {}
+  return { q: o.quality, ofmt: o.output_format, cx: o.complexity, md: o.moderation, ...(o.output_format === 'gif' ? { gfn: o.frame_count, gfd: o.frame_duration_ms, gsz: o.size } : {}) }
+}
+export function switchOut(sn: { size?: string; ratio: string; bg?: boolean; gif?: boolean; opts?: ImageOpts }, m: ImageModel): { opts?: ImageOpts; gif?: boolean } {
+  const wasGif = !!sn.gif || sn.opts?.output_format === 'gif'
+  if (m.tok) {
+    const o = sn.opts || imageOpts({ model: m.name, size: sn.size || '1K', ratio: sn.ratio, count: 1, bg: sn.bg && !wasGif ? 'transparent' : undefined, ofmt: wasGif ? 'gif' : undefined }, m)
+    return o ? { opts: o } : {}
+  }
+  return wasGif && gifOK(m.name) ? { gif: true } : {}
+}
+export function tokGif(p: Pick<ImageParams, 'model' | 'ofmt'>): boolean {
+  return !!metaOf(p.model).tok && p.ofmt === 'gif'
+}
+export function gifTokens(m: ImageModel, p: Pick<ImageParams, 'q' | 'gfn' | 'gfd' | 'gsz'>): number {
+  const g = gifOpts(p)
+  const [w, h] = g.size.split('x').map((x) => +x)
+  const t = m.tok?.out['1:1']
+  const q = qualOf(m, p.q)
+  const mid = t?.medium?.['1K']
+  const qv = t?.[q === 'auto' ? 'medium' : q]?.['1K']
+  const qf = mid && qv ? qv / mid : 1
+  return Math.ceil((245 * g.frame_count * w * h / 262144) * qf)
+}
+export const COMPLEXITY: [string, string][] = [['low', '低'], ['medium', '中'], ['high', '高']]
+export const MODERATION: [string, string][] = [['low', '宽松'], ['auto', '标准']]
+const pickOf = (list: [string, string][], v: string | undefined, def: string) => (list.some((x) => x[0] === v) ? v! : def)
+export function qualOf(m: ImageModel | undefined, q: string | undefined): string {
+  const qs = m?.tok?.quals || []
+  return qs.some((x) => x[0] === q) ? q! : qs.some((x) => x[0] === 'medium') ? 'medium' : qs[0]?.[0] || 'medium'
+}
+export function imageOpts(p: ImageParams, m: ImageModel | undefined): ImageOpts | undefined {
+  if (!m || !m.tok || m.layers) return undefined
+  let f = pickOf(TOK_FORMATS, p.ofmt, 'png')
+  if (f === 'jpeg' && outOf(p).bg) f = 'png'
+  const o: ImageOpts = { quality: qualOf(m, p.q), output_format: f, complexity: pickOf(COMPLEXITY, p.cx, 'high'), moderation: pickOf(MODERATION, p.md, 'low') }
+  if (f === 'gif') return { ...o, ...gifOpts(p) }
+  if (bgNow(p.model, p.size)) o.background = pickOf(TOK_BG, p.bg, 'auto')
+  return o
+}
+export function qualAuto(o: ImageOpts | undefined): boolean {
+  return !!o && o.quality === 'auto'
+}
+export function optsText(o: ImageOpts | undefined, m?: ImageModel): string {
+  if (!o) return ''
+  const qn = (m?.tok?.quals || []).find((x) => x[0] === o.quality)?.[1] || o.quality
+  const parts = ['质量 ' + qn, o.output_format === 'gif' ? `GIF ${o.frame_count} 帧 · ${o.frame_duration_ms}ms · ${String(o.size || '').replace('x', '×')}` : (OUT_FORMATS.find((x) => x[0] === o.output_format) || [o.output_format, o.output_format])[1]]
+  if (o.background) parts.push('背景 ' + (TOK_BG.find((x) => x[0] === o.background)?.[1] || o.background))
+  if (o.complexity !== 'high') parts.push('构图规划 ' + (COMPLEXITY.find((x) => x[0] === o.complexity)?.[1] || o.complexity))
+  if (o.moderation !== 'low') parts.push('审核 ' + (MODERATION.find((x) => x[0] === o.moderation)?.[1] || o.moderation))
+  return parts.join(' · ')
 }
 export function gifOK(name: string): boolean {
   return !!metaOf(name).gif
@@ -126,6 +228,7 @@ export function bgNow(name: string, size: string): boolean {
 }
 export function outOf(p: ImageParams): { bg?: boolean; gif?: boolean } {
   if (gifOK(p.model) && p.fmt === 'gif') return { gif: true }
+  if (tokGif(p)) return {}
   if (bgNow(p.model, p.size) && p.bg === 'transparent') return { bg: true }
   return {}
 }
@@ -217,9 +320,15 @@ export function imageTotalAll(m: ImageModel | undefined, p: ImageParams, refCoun
   return imageTotal(m, p, refCount)
 }
 
-export function unitPrice(m: ImageModel | undefined, size: string): number {
+export function unitPrice(m: ImageModel | undefined, size: string, p?: Pick<ImageParams, 'ratio' | 'q'> & Partial<Pick<ImageParams, 'ofmt' | 'gfn' | 'gfd' | 'gsz'>>): number {
   if (!m) return 0
   const k = String(size).toUpperCase()
+  if (m.tok && p && p.ofmt === 'gif' && !m.layers) return m.tok.price * gifTokens(m, p)
+  if (m.tok) {
+    const t = m.tok.out[!p || p.ratio === AUTO ? '1:1' : p.ratio] || m.tok.out['1:1']
+    const n = t && (t[qualOf(m, p?.q)] || t.medium)?.[k]
+    if (n != null) return m.tok.price * n
+  }
   return m.prices && m.prices[k] != null ? m.prices[k] : m.price
 }
 export function priceText(m: ImageModel): string {
@@ -236,7 +345,7 @@ export function imageTotal(m: ImageModel | undefined, p: ImageParams, refCount: 
   if (!m) return 0
   if (m.layers && m.lflat) return unitPrice(m, p.size) + (m.ref ? m.ref * Math.min(1, refCount) : 0)
   if (m.layers) return unitPrice(m, p.size) * (p.lmax || LAYER_DEFAULT) + (m.ref ? m.ref * Math.min(1, refCount) : 0)
-  return (unitPrice(m, p.size) + (m.ref ? m.ref * refCount : 0)) * p.count
+  return (unitPrice(m, p.size, p) + (m.ref ? m.ref * refCount : 0)) * p.count
 }
 
 export interface RefLike {
@@ -358,6 +467,28 @@ export function refVideoOK(name: string): boolean {
 }
 export function refVideoMaxSec(name: string): number {
   return metaOf(name).refVideoSec || 15
+}
+export function refVideoMinSec(name: string): number {
+  const v = Number(metaOf(name).refVideoMinSec)
+  return v > 1 ? v : 1
+}
+export function refVideoDurOK(name: string, dur: number): boolean {
+  return dur >= refVideoMinSec(name) && dur <= refVideoMaxSec(name) + 0.5
+}
+export function secText(dur: number, min = 0, max = Infinity): string {
+  const r = dur < min ? Math.floor(dur * 10) / 10 : dur > max ? Math.ceil(dur * 10) / 10 : Math.round(dur * 10) / 10
+  return String(r)
+}
+export function refVideoSecText(name: string): string {
+  const min = refVideoMinSec(name)
+  return min > 1 ? `${min}～${refVideoMaxSec(name)} 秒` : `最长 ${refVideoMaxSec(name)} 秒`
+}
+export function refVideoDurMsg(name: string, dur: number): string {
+  const min = refVideoMinSec(name)
+  const max = refVideoMaxSec(name)
+  const sec = secText(dur, min, max)
+  if (min > 1) return `${name} 的参考视频要 ${min}～${max} 秒，这段 ${sec} 秒`
+  return dur < min ? `参考视频至少要 1 秒，这段 ${sec} 秒` : `${name} 的参考视频最长 ${max} 秒，这段 ${sec} 秒`
 }
 function nearNum(list: number[], v: number): number {
   return list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), list[0])
